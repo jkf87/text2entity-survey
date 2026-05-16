@@ -1,0 +1,340 @@
+% text2entity-survey: Survey on Text-to-Entity Extraction and Entity Resolution
+% ACL 2026 format
+
+\documentclass[11pt]{article}
+
+% ACL style
+% \usepackage{acl}
+
+% Korean support
+\usepackage{kotex}
+\usepackage[utf8]{inputenc}
+
+% Layout
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{natbib}
+\usepackage{url}
+\usepackage{multirow}
+\usepackage{array}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!70!black,
+  urlcolor=blue!70!black,
+  citecolor=green!50!black,
+}
+
+\title{\textbf{Text-to-Entity Extraction and Entity Resolution: \\A Survey of Challenges and Recent Advances}}
+\author{
+  Survey Paper \\[0.5em]
+  \textit{Work in Progress}
+}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+텍스트에서 엔티티를 추출(Text-to-Entity)하고, 추출된 엔티티를 정확하게 식별 및 연결(Entity Resolution)하는 것은 자연어 처리의 핵심 과제다.
+최근 대규모 언어 모델(LLM)의 발전으로 엔티티 추출 성능은 크게 향상되었으나, \textbf{Entity Resolution}(동일 실체 식별, 모호성 해소) 문제는 여전히 미해결 과제로 남아 있다.
+본 서베이는 (1) 전통적 NER부터 LLM 기반 zero-shot 엔티티 추출까지의 발전 과정, (2) Entity Resolution의 근본적 어려움(polysemy, 새로운 엔티티, 지식 베이스 불완전성), (3) LLM 시대의 Entity Linking/Disambiguation 최신 접근법, (4) 남은 도전 과제와 향후 방향을 체계적으로 정리한다.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+% ============================================================
+\section{서론}
+% ============================================================
+
+텍스트에서 의미 있는 엔티티를 추출하는 것은 정보 추출(IE), 지식 그래프 구축, 질의응답 시스템 등 다양한 NLP 응용의 기반이 된다.
+이 과정은 크게 두 단계로 나뉜다:
+
+\begin{enumerate}
+  \item \textbf{Text-to-Entity (Entity Extraction)}: 비정형 텍스트에서 엔티티 멘션을 탐지하고 분류
+  \item \textbf{Entity Resolution}: 추출된 엔티티를 지식 베이스(KB)의 정확한 항목에 연결
+\end{enumerate}
+
+엔티티 추출은 최근 LLM을 통해 상당한 진전을 이루었으나, Entity Resolution은 여전히 다음과 같은 근본적 어려움을 갖는다:
+
+\begin{itemize}
+  \item \textbf{Polysemy}: 동일한 표현이 문맥에 따라 다른 엔티티를 지칭 (예: "Apple" → 기업 vs 과일)
+  \item \textbf{새로운 엔티티}: KB에 등록되지 않은 신규 엔티티 처리 (emerging entities)
+  \item \textbf{KB 불완전성}: 지식 베이스의 정적 특성과 누락 정보
+  \item \textbf{문맥 의존성}: 짧은 문맥이나 불완전한 정보에서의 중의성 해소
+  \item \textbf{확장성}: 대규모 데이터에서의 실시간 처리 한계
+\end{itemize}
+
+본 서베이는 이러한 문제들을 체계적으로 분석하고, 전통적 방법부터 최신 LLM 기반 접근법까지의 발전 과정을 정리한다.
+
+% ============================================================
+\section{문제 정의}
+% ============================================================
+
+\subsection{Named Entity Recognition (NER)}
+
+NER은 비정형 텍스트에서 명명된 엔티티의 스팬을 탐지하고 미리 정의된 카테고리(인물, 조직, 장소 등)로 분류하는 작업이다:
+\[
+\text{NER}: \mathcal{T} \rightarrow \{(s_i, e_i, t_i)\}_{i=1}^{N}
+\]
+여기서 $s_i, e_i$는 각각 시작과 끝 위치, $t_i$는 엔티티 타입이다.
+
+\subsection{Entity Linking (EL)}
+
+Entity Linking은 텍스트의 엔티티 멘션을 지식 베이스의 엔트리에 연결하는 작업이다:
+\[
+\text{EL}: (m_i, \text{ctx}) \rightarrow e_j \in \mathcal{K}
+\]
+여기서 $m_i$는 멘션, $\text{ctx}$는 문맥, $\mathcal{K}$는 지식 베이스다.
+
+\subsection{Entity Disambiguation (ED)}
+
+ED는 EL의 핵심 하위 과제로, 여러 후보 중 정확한 엔티티를 선택하는 과정이다:
+\[
+\text{ED}: f_{\text{select}}(m_i, C_{\text{final}}) \rightarrow (e_j, d_j)
+\]
+
+\subsection{Entity Resolution (ER)}
+
+ER은 더 넓은 개념으로, 서로 다른 데이터 소스에서 동일한 실체를 가리키는 레코드를 식별하는 작업이다. 데이터 품질 관리, 지식 그래프 구축, 데이터베이스 통합 등에 필수적이다.
+
+% ============================================================
+\section{엔티티 추출 (Text-to-Entity)}
+% ============================================================
+
+\subsection{전통적 NER}
+
+\subsubsection{규칙 기반 방법}
+초기 NER 시스템은 정규표현식과 사전(가제트)에 의존했다. 특정 도메인(생의학, 법률)에서 여전히 강력한 성능을 보인다.
+
+\subsubsection{머신러닝 기반 방법}
+CRF(Conditional Random Fields), HMM 등의 시퀀스 라벨링 모델이 특징 엔지니어링과 함께 사용되었다.
+
+\subsubsection{딥러닝 기반 방법}
+BiLSTM-CRF 아키텍처가 표준이 되었으며, 사전학습 언어 모델(BERT, RoBERTa)의 도입으로 큰 성능 향상을 달성했다.
+
+\subsection{LLM 기반 NER}
+
+\subsubsection{In-context Learning}
+GPT-4, LLaMA 등의 LLM에 프롬프트로 NER 태스크를 주어 zero-shot/few-shot 추론을 수행한다.
+
+\subsubsection{Zero-shot NER}
+\begin{itemize}
+  \item \textbf{ZeroNER} (ACL 2025): 엔티티 타입 설명(description)을 활용하여 BERT 기반 학생 모델을 훈련. LLM보다 최대 16\% F1 향상.
+  \item \textbf{GLiNER}: 경량 인코더 기반 제로샷 NER
+  \item \textbf{UniversalNER}: ChatGPT 어노테이션으로 LLaMA 미세조정
+  \item \textbf{CMAS} (WWW 2025): 다중 에이전트 협력 프레임워크
+\end{itemize}
+
+\subsubsection{NER Retriever}
+엔티티 타입에 민감한 임베딩을 학습하여, 특정 타입의 엔티티가 포함된 문서를 검색하는 새로운 패러다임 (arXiv 2509.04011).
+
+% ============================================================
+\section{Entity Resolution: 핵심 도전 과제}
+% ============================================================
+
+\subsection{Polysemy와 중의성}
+
+가장 근본적인 문제. 동일한 문자열이 문맥에 따라 완전히 다른 엔티티를 지칭:
+\begin{itemize}
+  \item "Apple" → 기업(Apple Inc.), 과일, 음반사
+  \item "Jaguar" → 자동차 회사, 동물, 제트 전투기
+\end{itemize}
+
+LLM은 문맥 이해 능력이 뛰어나지만, AUROC 0.57 (AmbigNQ), F1 0.53 수준으로 모호성 탐지 자체가 어렵다 (Zhang \& Choi, 2023).
+
+\subsection{새로운 엔티티 (Emerging Entities)}
+
+지식 베이스는 정적이고 불완전하다. 새로운 인물, 기업, 이벤트가 지속적으로 등장한다.
+\textbf{RAED} (EMNLP 2025)는 검색 증강 엔티티 설명 생성으로 이 문제에 접근한다.
+
+\subsection{후보 생성의 어려움}
+
+정확한 후보 집합을 생성하는 것 자체가 어렵다:
+\begin{itemize}
+  \item 후보가 너무 많으면: 디스앰비규에이션 비용 증가
+  \item 후보가 너무 적으면: 정답이 누락됨 (recall 저하)
+\end{itemize}
+
+\subsection{지식 베이스 의존성}
+
+대부분의 EL/ED 시스템은 Wikipedia, Wikidata, DBpedia 등에 의존한다. 도메인 특화 지식 베이스에서는 성능이 급격히 저하된다.
+
+\subsection{확장성과 비용}
+
+LLM 기반 ER은 레코드 하나 처리에 수 초가 소요되어 실시간 사용(사기 탐지, 고객 온보딩)에 부적합하다. 수백만 레코드 처리 시 비용과 시간이 기하급수적으로 증가한다.
+
+% ============================================================
+\section{Entity Resolution 최신 접근법}
+% ============================================================
+
+\subsection{전통적 EL/ED 파이프라인}
+
+\begin{enumerate}
+  \item \textbf{Mention Detection}: 엔티티 스팬 탐지
+  \item \textbf{Candidate Generation}: KB에서 후보 검색
+  \item \textbf{Entity Disambiguation}: 문맥 기반 최적 후보 선택
+\end{enumerate}
+
+대표 시스템: AIDA (Hoffart et al., 2011), Babelfy, ReLiK (ACL Findings 2024).
+
+\subsection{LLM 통합 접근법}
+
+\subsubsection{DeepEL (arXiv 2511.14181)}
+LLM을 EL의 모든 단계에 통합:
+\begin{enumerate}
+  \item LLM 기반 후보 생성
+  \item 객관식 디스앰비규에이션
+  \item 자기 검증(self-validation) 메커니즘
+\end{enumerate}
+
+\subsubsection{LLMAEL (arXiv 2407.04020)}
+LLM을 컨텍스트 증강기로 활용. 엔티티 설명을 생성하여 EL 성능 향상.
+
+\subsubsection{ChatEL}
+LLM을 이용한 엔티티 디스앰비규에이션을 객관식 문제로 프레이밍.
+
+\subsubsection{ELA - Entity Linking Agent (arXiv 2508.03865)}
+LLM 에이전트 기반 EL. 검색 도구를 사용하는 인간의 인지 워크플로를 모방:
+\begin{enumerate}
+  \item 엔티티 멘션 식별
+  \item 검색 도구로 후보 검색
+  \item 문맥 기반 최적 엔티티 선택
+\end{enumerate}
+
+\subsubsection{RAED (EMNLP 2025)}
+검색 증강 엔티티 설명 생성. KB에 없는 새로운 엔티티 처리에 특화.
+
+\subsection{Entity Resolution과 LLM}
+
+\subsubsection{BoostER (arXiv 2403.06434)}
+LLM을 ER 보조 도구로 활용. 불확실성이 높은 레코드 쌍에 대해서만 LLM에 판단을 요청하여 비용을 최적화.
+
+\subsubsection{Semantic Entity Resolution}
+텍스트 임베딩과 벡터 데이터베이스를 활용한 의미 기반 ER. 문자열 매칭의 한계를 극복.
+
+\subsubsection{Biomedical Entity Linking}
+LLM을 생의학 엔티티 디스앰비규에이터로 활용 (ACL 2025 Short). UMLS, MeSH 등 특수 지식 베이스 환경에서의 ER.
+
+% ============================================================
+\section{비교 분석}
+% ============================================================
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{} l c c c c @{}}
+\toprule
+\textbf{방법} & \textbf{Zero-shot} & \textbf{새 엔티티} & \textbf{속도} & \textbf{정확도} \\
+\midrule
+전통적 EL (AIDA) & ✗ & ✗ & 빠름 & 중 \\
+ReLiK & ✗ & ✗ & 빠름 & 높음 \\
+ChatEL & ✓ & △ & 느림 & 중 \\
+LLMAEL & ✓ & △ & 느림 & 높음 \\
+DeepEL & ✓ & △ & 느림 & 높음 \\
+ELA Agent & ✓ & ✓ & 느림 & 높음 \\
+RAED & ✓ & ✓ & 중간 & 높음 \\
+BoostER & ✓ & △ & 중간 & 높음 \\
+\bottomrule
+\end{tabular}
+\caption{Entity Resolution 접근법 비교}
+\end{table}
+
+% ============================================================
+\section{남은 도전 과제와 향후 방향}
+% ============================================================
+
+\subsection{정밀도 제어}
+LLM 기반 ER은 매칭 임계값이나 허용 오차를 조정하기 어렵다. 신용 평가(높은 정밀도 필요) vs 사기 탐지(높은 재현율 필요)와 같은 용도별 튜닝이 제한적이다.
+
+\subsection{멱등성 (Idempotency)}
+동일한 입력에 항상 동일한 결과를 보장해야 하는 요구사항. LLM의 비결정적 출력이 문제가 된다. Chain-of-Thought가 항상 실제 추론 과정을 반영하지 않는다는 연구 결과(Chen et al., 2025)도 신뢰성에 영향을 미친다.
+
+\subsection{다국어 및 교차 언어 ER}
+대부분의 연구가 영어 중심. 한국어 등 저자원 언어에서의 ER은 연구가 부족하다.
+
+\subsection{에이전트 기반 접근}
+다양한 디스앰비규에이션 전략을 지능적으로 선택하고 조율하는 에이전트 프레임워크가 유망한 방향이다. DeepSeek R1과 같은 강화학습 기반 추론 모델에서 영감을 받은 접근이 가능하다.
+
+\subsection{실시간 처리}
+LLM의 속도 한계를 극복하기 위한 하이브리드 접근(전통적 방법 + LLM 보조)이 실무적 대안이다.
+
+\subsection{설명 가능성}
+ER 결과에 대한 투명한 근거 제공이 실제 배포 환경에서 중요하다. Elasticsearch + LLM 접근에서 transparent judgment를 제공하는 시도가 있다.
+
+% ============================================================
+\section{결론}
+% ============================================================
+
+Text-to-Entity 추출은 LLM의 등장으로 급격한 발전을 이루었으나, Entity Resolution은 여전히 근본적으로 어려운 문제다. Polysemy, 새로운 엔티티, KB 불완전성 등의 문제는 LLM만으로 해결하기 어려우며, 하이브리드 접법과 에이전트 기반 프레임워크가 유망한 방향이다.
+
+% ============================================================
+% 참고문헌
+% ============================================================
+
+\begin{thebibliography}{99}
+
+\bibitem{hoffart2011}
+Hoffart, J., et al. (2011). Robust disambiguation of named entities in text. \textit{EMNLP 2011}.
+
+\bibitem{orlando2024}
+Orlando, R., et al. (2024). ReLiK: Retrieve and LinK, fast and accurate entity linking and relation extraction on an academic budget. \textit{ACL Findings 2024}.
+
+\bibitem{deepel2024}
+DeepEL: Harnessing Deep LLM Participation for Robust Entity Linking. \textit{arXiv 2511.14181}.
+
+\bibitem{llmael2024}
+LLMAEL: Large language models are good context augmenters for entity linking. \textit{arXiv 2407.04020}.
+
+\bibitem{ela2025}
+ELA: An Entity Linking Agent for Question Answering. \textit{arXiv 2508.03865}.
+
+\bibitem{raed2025}
+Ghonim, K., et al. (2025). RAED: Retrieval-Augmented Entity Description Generation for Emerging Entity Linking and Disambiguation. \textit{EMNLP 2025}.
+
+\bibitem{boostER2024}
+BoostER: Leveraging Large Language Models for Enhancing Entity Resolution. \textit{arXiv 2403.06434}.
+
+\bibitem{zeroner2025}
+ZeroNER: Fueling Zero-Shot Named Entity Recognition via Entity Type Descriptions. \textit{ACL Findings 2025}.
+
+\bibitem{cmas2025}
+CMAS: A Cooperative Multi-Agent Framework for Zero-Shot Named Entity Recognition. \textit{WWW 2025}.
+
+\bibitem{nerretriever2025}
+NER Retriever: Zero-Shot Named Entity Retrieval with Type-Aware Embeddings. \textit{arXiv 2509.04011}.
+
+\bibitem{bioel2025}
+LLM as Entity Disambiguator for Biomedical Entity-Linking. \textit{ACL 2025 Short}.
+
+\bibitem{evalEL2025}
+Vollmers, D., et al. (2025). Evaluation of Entity and Relation Linking for Question Answering over Knowledge Graphs. \textit{K-CAP 2025}.
+
+\bibitem{entityprofile2025}
+Entity Profile Generation and Reasoning with LLMs for Entity Alignment. \textit{EMNLP Findings 2025}.
+
+\bibitem{grasp2025}
+GRASP: Generic Reasoning And SPARQL Generation across Knowledge Graphs. \textit{ISWC 2025}.
+
+\bibitem{nelsurvey2024}
+Recent Advances in Named Entity Recognition: A Comprehensive Survey. \textit{arXiv 2401.10825}.
+
+\bibitem{llmllksurvey2025}
+A Comprehensive Survey on Integrating Large Language Models with Knowledge-Based Methods. \textit{arXiv 2501.13947}.
+
+\bibitem{disedinconqa2025}
+Disambiguation in Conversational Question Answering in the Era of LLM: A Survey. \textit{arXiv 2505.12543}.
+
+\bibitem{contextual2025}
+Contextual Augmentation for Entity Linking using Large Language Models. \textit{arXiv 2510.18888}.
+
+\end{thebibliography}
+
+\end{document}
